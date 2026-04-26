@@ -1,0 +1,21 @@
+{
+  "task_name": "mercor_custom_v1",
+  "version": 1,
+  "items": [
+    {"id": "arith_001", "prompt": "What is 7 + 5?\nAnswer:", "expected": "12", "metadata": {"category": "arithmetic"}},
+    {"id": "arith_002", "prompt": "What is 15 - 8?\nAnswer:", "expected": "7", "metadata": {"category": "arithmetic"}},
+    {"id": "arith_003", "prompt": "What is 9 multiplied by 6?\nAnswer:", "expected": "54", "metadata": {"category": "arithmetic"}},
+    {"id": "arith_004", "prompt": "What is 144 divided by 12?\nAnswer:", "expected": "12", "metadata": {"category": "arithmetic"}},
+    {"id": "arith_005", "prompt": "What is 23 + 47?\nAnswer:", "expected": "70", "metadata": {"category": "arithmetic"}},
+    {"id": "geo_001", "prompt": "What is the capital city of France?\nAnswer:", "expected": "Paris", "metadata": {"category": "geography"}},
+    {"id": "geo_002", "prompt": "What is the capital city of Japan?\nAnswer:", "expected": "Tokyo", "metadata": {"category": "geography"}},
+    {"id": "geo_003", "prompt": "On which continent is Egypt located?\nAnswer:", "expected": "Africa", "metadata": {"category": "geography"}},
+    {"id": "geo_004", "prompt": "What is the largest ocean on Earth?\nAnswer:", "expected": "Pacific Ocean", "metadata": {"category": "geography"}},
+    {"id": "geo_005", "prompt": "What is the smallest continent by area?\nAnswer:", "expected": "Australia", "metadata": {"category": "geography"}},
+    {"id": "sci_001", "prompt": "What is the chemical symbol for water?\nAnswer:", "expected": "H2O", "metadata": {"category": "science"}},
+    {"id": "sci_002", "prompt": "How many planets are in our solar system?\nAnswer:", "expected": "8", "metadata": {"category": "science"}},
+    {"id": "sci_003", "prompt": "What is the closest star to Earth?\nAnswer:", "expected": "Sun", "metadata": {"category": "science"}},
+    {"id": "sci_004", "prompt": "What gas makes up most of Earth's atmosphere?\nAnswer:", "expected": "Nitrogen", "metadata": {"category": "science"}},
+    {"id": "sci_005", "prompt": "What is the atomic number of hydrogen?\nAnswer:", "expected": "1", "metadata": {"category": "science"}}
+  ]
+}

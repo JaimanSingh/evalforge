@@ -1,0 +1,112 @@
+{
+  "task": "mercor_custom",
+  "n_questions": 15,
+  "accuracy": 0.0,
+  "results_detail": [
+    {
+      "id": "arith_001",
+      "prompt": "What is 7 + 5?\nAnswer:",
+      "expected": "12",
+      "generated": " The answer to 7 + 5 is 12.",
+      "correct": false
+    },
+    {
+      "id": "arith_002",
+      "prompt": "What is 15 - 8?\nAnswer:",
+      "expected": "7",
+      "generated": " The answer to 15 - 8 is 7. To solve this problem, we simply subtract the smaller number from the larger number.",
+      "correct": false
+    },
+    {
+      "id": "arith_003",
+      "prompt": "What is 9 multiplied by 6?\nAnswer:",
+      "expected": "54",
+      "generated": " $9 \\times 6 = 54$.",
+      "correct": false
+    },
+    {
+      "id": "arith_004",
+      "prompt": "What is 144 divided by 12?\nAnswer:",
+      "expected": "12",
+      "generated": " $12$",
+      "correct": false
+    },
+    {
+      "id": "arith_005",
+      "prompt": "What is 23 + 47?\nAnswer:",
+      "expected": "70",
+      "generated": " The sum of 23 and 47 is 70.",
+      "correct": false
+    },
+    {
+      "id": "geo_001",
+      "prompt": "What is the capital city of France?\nAnswer:",
+      "expected": "Paris",
+      "generated": " The capital city of France is Paris. ",
+      "correct": false
+    },
+    {
+      "id": "geo_002",
+      "prompt": "What is the capital city of Japan?\nAnswer:",
+      "expected": "Tokyo",
+      "generated": " Tokyo, the capital and largest city of Japan. ",
+      "correct": false
+    },
+    {
+      "id": "geo_003",
+      "prompt": "On which continent is Egypt located?\nAnswer:",
+      "expected": "Africa",
+      "generated": " Egypt is located in Africa. The country is situated on the Mediterranean coast, with its capital city being Cairo. It is bordered by Libya to the west and Syria",
+      "correct": false
+    },
+    {
+      "id": "geo_004",
+      "prompt": "What is the largest ocean on Earth?\nAnswer:",
+      "expected": "Pacific Ocean",
+      "generated": " The largest ocean on Earth is the Pacific Ocean. It covers an area of approximately 14,890,000 square kilometers (5,",
+      "correct": false
+    },
+    {
+      "id": "geo_005",
+      "prompt": "What is the smallest continent by area?\nAnswer:",
+      "expected": "Australia",
+      "generated": " Antarctica. The smallest continent by area is Antarctica, which has an area of approximately 14, 076, 000 square kilometers (",
+      "correct": false
+    },
+    {
+      "id": "sci_001",
+      "prompt": "What is the chemical symbol for water?\nAnswer:",
+      "expected": "H2O",
+      "generated": " The chemical symbol for water is H2O. ",
+      "correct": false
+    },
+    {
+      "id": "sci_002",
+      "prompt": "How many planets are in our solar system?\nAnswer:",
+      "expected": "8",
+      "generated": " There is only one planet in our solar system. It is Earth.",
+      "correct": false
+    },
+    {
+      "id": "sci_003",
+      "prompt": "What is the closest star to Earth?\nAnswer:",
+      "expected": "Sun",
+      "generated": " The closest star to Earth is the Sun. ",
+      "correct": false
+    },
+    {
+      "id": "sci_004",
+      "prompt": "What gas makes up most of Earth's atmosphere?\nAnswer:",
+      "expected": "Nitrogen",
+      "generated": " Carbon dioxide (CO2) is the main greenhouse gas in Earth's atmosphere. It accounts for about 78% of the total atmospheric composition, with other",
+      "correct": false
+    },
+    {
+      "id": "sci_005",
+      "prompt": "What is the atomic number of hydrogen?\nAnswer:",
+      "expected": "1",
+      "generated": " The atomic number of hydrogen is 1. This can be determined by understanding that the atomic number represents the number of protons in the nucleus of an atom,",
+      "correct": false
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+openai
+python-dotenv
+httpx
+lm-eval==0.4.5

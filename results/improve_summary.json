@@ -1,0 +1,94 @@
+{
+  "per_condition": {
+    "baseline_ll": {
+      "n": 378,
+      "correct": 122,
+      "accuracy": 0.3228,
+      "wilson_ci_95": [
+        0.2776,
+        0.3715
+      ]
+    },
+    "baseline_gen": {
+      "n": 378,
+      "correct": 39,
+      "accuracy": 0.1032,
+      "wilson_ci_95": [
+        0.0764,
+        0.1379
+      ]
+    },
+    "cot_0": {
+      "n": 378,
+      "correct": 138,
+      "accuracy": 0.3651,
+      "wilson_ci_95": [
+        0.3181,
+        0.4147
+      ]
+    },
+    "cot_5": {
+      "n": 378,
+      "correct": 193,
+      "accuracy": 0.5106,
+      "wilson_ci_95": [
+        0.4603,
+        0.5606
+      ]
+    }
+  },
+  "comparisons": {
+    "cot_5_vs_baseline_gen": {
+      "condition_1": "cot_5",
+      "condition_2": "baseline_gen",
+      "acc_1": 0.5106,
+      "acc_2": 0.1032,
+      "observed_diff": 0.4074,
+      "bootstrap_ci_95": [
+        0.3492,
+        0.4683
+      ],
+      "p_value": 0.0,
+      "n_resamples": 5000
+    },
+    "cot_5_vs_cot_0": {
+      "condition_1": "cot_5",
+      "condition_2": "cot_0",
+      "acc_1": 0.5106,
+      "acc_2": 0.3651,
+      "observed_diff": 0.1455,
+      "bootstrap_ci_95": [
+        0.0847,
+        0.2063
+      ],
+      "p_value": 0.0,
+      "n_resamples": 5000
+    },
+    "baseline_ll_vs_baseline_gen": {
+      "condition_1": "baseline_ll",
+      "condition_2": "baseline_gen",
+      "acc_1": 0.3228,
+      "acc_2": 0.1032,
+      "observed_diff": 0.2196,
+      "bootstrap_ci_95": [
+        0.172,
+        0.2672
+      ],
+      "p_value": 0.0,
+      "n_resamples": 5000
+    },
+    "cot_5_vs_baseline_ll": {
+      "condition_1": "cot_5",
+      "condition_2": "baseline_ll",
+      "acc_1": 0.5106,
+      "acc_2": 0.3228,
+      "observed_diff": 0.1878,
+      "bootstrap_ci_95": [
+        0.1217,
+        0.2566
+      ],
+      "p_value": 0.0,
+      "n_resamples": 5000
+    }
+  }
+}
