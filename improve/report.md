@@ -1,198 +1,123 @@
-# Part E — Improving MMLU Elementary Mathematics via Chain-of-Thought
+# EvalForge · What changed when the model saw five worked examples?
 
-## Setup
+[Project overview](../README.md) · [Summary statistics](../improve/summary.json) · [Question set](../improve/data.json) · [Prompt templates](../improve/optimize_prompt.py)
 
-- **Model**: Qwen/Qwen2.5-0.5B-Instruct (frozen weights, no fine-tuning)
-- **Server**: vLLM on Google Colab T4 GPU, exposed via ngrok HTTPS tunnel
-- **Decoding**: temperature=0, top_p=1, top_k=-1, seed=42 (deterministic)
-- **Dataset**: MMLU `elementary_mathematics`, full 378-question test split (`hails/mmlu_no_train`)
-- **n = 378** for every condition
+**Five-shot chain-of-thought scored 193/378, compared with 122/378 for answer-letter likelihood scoring.** The 71-question gain is **+18.8 percentage points** (95% paired bootstrap interval **+12.2 to +25.7**), or **58.2% relative**. The same frozen model produced both results.
 
-## Conditions
+Two comparisons answer different questions. The first asks which complete strategy earned more points. The second holds the generation budget and extractor fixed to examine how the zero-shot and five-shot prompts differ.
 
-Four conditions evaluated on the same 378 questions:
+## Experimental design
 
-1. **baseline_ll** — Standard lm-eval-harness path. For each option A/B/C/D, compute `loglikelihood(context, option_text)` and pick argmax. Matches Part B's evaluation methodology.
-2. **baseline_gen** — Same vanilla prompt, but uses `generate_until` + regex letter extraction (apples-to-apples comparison for CoT).
-3. **cot_0** — "Let's think step by step." appended to the baseline prompt (Kojima et al. zero-shot CoT). Then generate + extract.
-4. **cot_5** — Five hand-crafted CoT exemplars before the test question. Exemplars cover arithmetic, fractions, percentages, simple algebra, and a word problem; none drawn from MMLU.
+Each run used Qwen2.5-0.5B-Instruct on a Colab T4 with vLLM, reached through an ngrok HTTPS tunnel. The [data preparation script](../improve/prepare_data.py) reads the full `elementary_mathematics` test split from `hails/mmlu_no_train`. Each question has four choices and one reference letter.
 
-## Headline Result
+| Strategy and saved predictions | How it produces an answer | Requests per question | Output limit |
+|---|---|---:|---:|
+| [Letter likelihood](../improve/results_baseline_ll.json) | Score the continuations ` A` through ` D` and select the largest summed log probability | 4 | 0 tokens |
+| [Direct generation](../improve/results_baseline_gen.json) | Complete the same question and choices after `Answer:` | 1 | 5 tokens |
+| [Zero-shot CoT](../improve/results_cot_0.json) | Ask the model to think step by step, then generate after `Reasoning:` | 1 | 200 tokens |
+| [Five-shot CoT](../improve/results_cot_5.json) | Prepend five solved examples ending in an answer letter, then generate after `Reasoning:` | 1 | 200 tokens |
 
-| Condition       | Accuracy | 95% Wilson CI    | k/n     |
-|-----------------|---------:|-------------------|---------|
-| baseline_ll     |    32.3% | [27.8%, 37.1%]    | 122/378 |
-| baseline_gen    |    10.3% | [7.6%, 13.8%]     | 39/378  |
-| cot_0           |    36.5% | [31.8%, 41.5%]    | 138/378 |
-| **cot_5**       | **51.1%**| **[46.0%, 56.1%]**| **193/378** |
+The custom likelihood path calls [score](../serve/client.py) directly. The separate [100-question harness run](../eval_runner/results/mmlu_elementary_mathematics_20260426_234541.json) scored 34% with another prompt template. Its predictions do not enter these pairs.
 
-### Statistical comparisons (paired bootstrap, 5000 resamples, two-sided)
+The examples cover addition, fractions, percentages, algebra and a word problem. Four of their five answers are C. Example content, letter distribution and formatting may all affect the model’s predictions.
 
-| Comparison                  | Δ accuracy | 95% bootstrap CI    | p-value  |
-|-----------------------------|-----------:|---------------------|----------|
-| **cot_5 vs baseline_ll**    | **+18.8 pp** | **[+12.2, +25.7]** | **<0.0001** |
-| cot_5 vs cot_0 (ablation)   |  +14.5 pp  | [+8.5, +20.6]       | <0.0001  |
-| cot_5 vs baseline_gen       |  +40.7 pp  | [+34.9, +46.8]      | <0.0001  |
-| baseline_ll vs baseline_gen |  +22.0 pp  | [+17.2, +26.7]      | <0.0001  |
+Generation used temperature 0, top-p 1, top-k −1, seed 42 and stop strings `\n\n` and `Question:`. The server context limit was 4,096 tokens. The [extractor](../improve/infer.py) first searches for a letter following “answer is” or “answer:”, then falls back to the last standalone capital A–D. It records `X` if neither rule matches. An extracted letter can still be wrong or incidental.
 
-**Five-shot Chain-of-Thought lifts MMLU elementary_mathematics from 32.3% to 51.1% — a +18.8 percentage point absolute gain (95% bootstrap CI [+12.2, +25.7], p<0.0001).** This is well past the assignment's +2.0 target. Of the 378 questions, CoT changed the answer in 190: **172 corrections** (baseline wrong → CoT right) vs **18 regressions** (baseline right → CoT wrong) — a 9.5:1 win-to-loss ratio.
+## Performance on the same 378 questions
 
-## Ablation: Does Shot Count Matter?
+![Correct, incorrect and missing-letter counts for all four strategies](../docs/outcomes.svg)
 
-cot_5 (51.1%) vs cot_0 (36.5%) — **+14.5 pp**, 95% CI [+8.5, +20.6], p<0.0001.
+| Strategy | Correct | Accuracy | 95% Wilson interval | Extracted letters | Mean elapsed |
+|---|---:|---:|---:|---:|---:|
+| Letter likelihood | 122 | 32.3% | 27.76–37.15% | Direct ranking | 2,681 ms |
+| Direct generation | 39 | 10.3% | 7.64–13.78% | 136/378 | 670 ms |
+| Zero-shot CoT | 138 | 36.5% | 31.81–41.47% | 299/378 | 928 ms |
+| Five-shot CoT | 193 | 51.1% | 46.03–56.06% | 358/378 | 882 ms |
 
-Five exemplars contribute substantially more than just appending "Let's think step by step." Two likely mechanisms: (1) exemplars demonstrate the answer **format** ("The answer is X."), letting the regex extractor reliably parse the prediction; (2) exemplars prime the model on the **style** of step-by-step arithmetic, scaffolding the reasoning chain. The format-priming explanation is corroborated by the baseline_gen → cot_0 jump (+26.2 pp): adding even one CoT instruction without exemplars dramatically improves whether the model commits to a letter, even when reasoning quality is similar.
+Direct generation left **242** answers without a letter. The five-token limit sometimes cut the response off before the model supplied a choice. Comparing that strategy with five-shot CoT changes both the prompt and generation budget. The resulting 40.74-point difference cannot be attributed to the examples alone.
 
-## Sanity Check: Loglikelihood vs Generate Path
+## Paired differences
 
-baseline_ll (32.3%) vs baseline_gen (10.3%) — a 22-point gap purely from scoring path. This is not a bug. Without in-context examples, Qwen2.5-0.5B generates plausible reasoning text but rarely commits to a letter answer in a parseable format, so the regex extractor returns "no answer" on most rows. The loglikelihood path bypasses this by scoring each option text directly. This is *why* lm-eval-harness defaults to loglikelihood for multiple-choice tasks.
+A correction means the first strategy in a row got a question right that the comparison strategy missed. A regression means the reverse. Differences below use unrounded counts. Intervals and differences are in percentage points.
 
-The methodologically clean comparison for CoT is therefore:
-- vs **baseline_ll** (+18.8 pp) — the meaningful headline, since baseline_ll matches what a typical benchmark reports.
-- vs **baseline_gen** (+40.7 pp) — apples-to-apples within the generate-then-extract paradigm.
+| Comparison | Corrections | Regressions | Net correct | Difference | 95% paired interval |
+|---|---:|---:|---:|---:|---:|
+| Five-shot vs letter likelihood | 127 | 56 | **+71** | **+18.78** | +12.17 to +25.66 |
+| Five-shot vs zero-shot | 104 | 49 | **+55** | **+14.55** | +8.47 to +20.63 |
+| Five-shot vs direct generation | 172 | 18 | **+154** | **+40.74** | +34.92 to +46.83 |
+| Letter likelihood vs direct generation | 96 | 13 | **+83** | **+21.96** | +17.20 to +26.72 |
 
-Both are real, both are large, and both are highly significant.
+[Analysis code](../improve/analyze.py) aligns records by question ID and resamples the same 378 indices for both strategies in each of 5,000 bootstrap draws (seed 42). The 2.5th and 97.5th percentiles give the interval. Pairing preserves the fact that both conditions faced the same questions.
 
-## Before / After Examples
+These intervals describe variation across sampled questions. They exclude variation across prompts, models and seeds. The saved `p_value` field uses twice the fraction of draws crossing zero. A recorded 0 means no such draws occurred. The intervals are the basis for reporting uncertainty here.
 
-### Where CoT helped
+## Where the 55 additional points came from
 
-**Example 1** — Q ID 1, correct = C
+Zero-shot and five-shot CoT share an extractor and a 200-token ceiling. The fraction with a letter rose from **299/378 (79.1%)** to **358/378 (94.7%)**. Grouping by whether each output yielded a letter separates four cases.
 
-> Ms. Perez drove a total of 40 miles in 5 days. She drove the same number of miles each day. How many miles did Ms. Perez drive each day?
-> A. 5  B. 7  C. 8  D. 9
+| Letter extracted for | Questions | Zero-shot correct | Five-shot correct | Net |
+|---|---:|---:|---:|---:|
+| Both prompts | 285 | 130 | 152 | **+22** |
+| Five-shot only | 73 | 0 | 41 | +41 |
+| Zero-shot only | 14 | 8 | 0 | −8 |
+| Neither prompt | 6 | 0 | 0 | 0 |
+| **All questions** | **378** | **138** | **193** | **+55** |
 
-- **baseline_gen** → predicted X (no commitment): *"To determine how many miles..."*
-- **cot_5** → predicted **C** ✓: *"To find out how many miles she drove each day, divide the total distance by the number of days: 40 miles ÷ 5 days = 8 miles/day. The answer is C."*
+On the **285 shared cases**, five-shot changed 63 misses into hits and 41 hits into misses. Accuracy rose from **45.6% to 53.3%**. The other **33 net gains** came from the 87 questions with a letter under just one prompt.
 
-**Example 2** — Q ID 4, correct = B
+This partition is descriptive. A missing letter can hide a correct number, a wrong calculation, an incomplete response or a failed request. Only questions that produced letters under both prompts enter the shared subset, so its accuracy cannot be generalized to the full split.
 
-> You and three friends go to a concert. The total cost for four tickets is $112. Write and solve an equation to find the cost of one ticket t.
-> A. 4t = 112; $448  B. 4t = 112; $28  C. t/4 = 112; $448  D. t/4 = 112; $28
+### Three predictions worth reading
 
-- **baseline_gen** → X: *"Let's think through this..."*
-- **cot_5** → **B** ✓: *"4t = 112. Solving for t gives us: t = 112 / 4 = $28. The answer is B."*
+| ID | Question | Zero-shot → five-shot | What changed |
+|---|---|---|---|
+| 8 | Subtract 16.5 from 142.76 | X → D | Both give 126.26. Only five-shot gives the matching letter. |
+| 4 | Four tickets cost $112. Pick the equation and price per ticket. | C → B | Zero-shot mentions $28 but chooses the wrong equation. Five-shot pairs `4t = 112` with $28. |
+| 114 | A reader finishes 200 pages in 10 hours. How long for 320 pages? | A → D | Zero-shot gets 20 pages/hour and 16 hours. Five-shot mixes hours and pages, computes 320 hours and selects D (32 hours). |
 
-**Example 3** — Q ID 7, correct = B
+The [saved example set](../improve/examples.json) uses a different comparison, direct generation versus five-shot. Its first eight corrections are IDs 1, 4, 7, 8, 9, 12, 16 and 17. IDs 97 and 114 illustrate regressions from direct responses of “A”. The saved text alone cannot establish whether those short answers were guesses.
 
-> Find the quotient of 2.16 ÷ 0.06.
-> A. 3.6  B. 36  C. 0.01272  D. 12.72
+## What the timing measures
 
-- **baseline_gen** → X: *"To find the quotient,"*
-- **cot_5** → **B** ✓: *"Quotient = dividend ÷ divisor = 2.16 ÷ 0.06 = 36. The answer is B."*
+Mean elapsed time comes from `latency_ms` in each prediction file. The timer includes the client’s 90-request-per-minute pacing gate, network transit and server work. The likelihood runner scores four continuations sequentially. Each generation strategy makes one request. A complete pass therefore schedules **2,646 calls for 1,512 predictions**, before any retries.
 
-**Example 4** — Q ID 8, correct = D
+Five-shot averaged 882 ms per question in this run. The 46 ms gap from zero-shot is too small to support a general speed claim from one tunneled run. The [streaming workload](../perf/analysis.ipynb) measures a separate set of prompts. It does not provide GPU utilization or a per-question price.
 
-> Find the difference of 142.76 – 16.5.
-> A. 159.26  B. 2.224  C. 14,111  D. 126.26
+## Verify the paired breakdown
 
-- **baseline_gen** → X: *"To find the difference between..."*
-- **cot_5** → **D** ✓: *"Subtract 16.5 from 142.76. This gives us 126.26. The answer is D."*
+Run from the repository root with Python 3. This reads the committed prediction files without writing anything or contacting the endpoint.
 
-**Example 5** — Q ID 12, correct = A
+```python
+import json
+from pathlib import Path
 
-> Maddie will ride her bike a total of 56 miles over 7 days. She will ride the same number of miles each day. What is the total number of miles Maddie will ride each day?
-> A. 8  B. 9  C. 49  D. 63
+def read(name):
+    path = Path("improve") / f"results_{name}.json"
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    indexed = {row["id"]: row for row in rows}
+    assert len(indexed) == len(rows) == 378
+    return indexed
 
-- **baseline_gen** → X: *"Let's think: To..."*
-- **cot_5** → **A** ✓: *"To find the daily miles, divide the total miles by the number of days: 56 ÷ 7 = 8. The answer is A."*
+zero, five = read("cot_0"), read("cot_5")
+assert zero.keys() == five.keys()
+groups = {}
+for key, a in zero.items():
+    b = five[key]
+    assert a["correct_letter"] == b["correct_letter"]
+    flags = (a["predicted_letter"] != "X", b["predicted_letter"] != "X")
+    counts = groups.setdefault(flags, [0, 0, 0])
+    counts[0] += 1
+    counts[1] += a["correct"]
+    counts[2] += b["correct"]
 
-**Example 6** — Q ID 16, correct = B
-
-> Find the median in the set of data 23, 13, 18, 29, 32, 25.
-> A. 18  B. 24  C. 25  D. 29
-
-- **baseline_gen** → X: *"Let's think through this..."*
-- **cot_5** → **B** ✓: *"First, arrange the numbers in ascending order: 13, 18, 23, 25, 29, 32. Since there are an even number of values (6), the median will be the average of the two middle numbers. So, the median is (23 + 25) / 2 = 24. The answer is B."*
-
-**Example 7** — Q ID 17, correct = B
-
-> Jack picks 60 apples from an apple tree. He uses 12 of them to make applesauce. He places the remaining apples equally into 6 gift baskets. Which equation can be used to determine the number of apples, a, that Jack places into each gift basket?
-> A. (60/6)–12=a  B. (60–12)/6=a  C. (60-6)-12=a  D. (60+12)/6=a
-
-- **baseline_gen** → X: *"To solve this problem,"*
-- **cot_5** → **B** ✓: *"First find how many apples are left after making applesauce: 60 − 12 = 48. Then divide this amount by the number of gift baskets: 48 / 6 = a. The answer is B."*
-
-**Example 8** — Q ID 9, correct = D
-
-> Find the quotient of 5.04/0.7
-> A. 0.72  B. 0.702  C. 10.0571  D. 7.2
-
-- **baseline_gen** → X: *"To find the quotient,"*
-- **cot_5** → **D** ✓: *"Quotient = dividend ÷ divisor = 5.04 ÷ 0.7 = 7.2. The answer is D."*
-
-### Where CoT hurt
-
-These cases are the most instructive — they show *how* a 0.5B model fails at reasoning. The errors aren't random: the model commits confidently to a wrong reasoning step.
-
-**Example 9** — Q ID 97, correct = A (CoT regressed)
-
-> What is the measure, in degrees, of an angle that is equivalent to 1/360 of a circle?
-> A. 1  B. 90  C. 180  D. 360
-
-- **baseline_gen** → A ✓ (default-letter guess that happened to be right)
-- **cot_5** → **D** ✗: *"An angle that is equivalent to 1/360 of a circle is 360 degrees because 360 degrees makes up one full circle. The answer is D."*
-
-The model inverts the fraction — answers as if the question were "1 (full) circle" rather than "1/360 of a circle." A clean instance of CoT producing fluent but logically wrong reasoning.
-
-**Example 10** — Q ID 114, correct = A (CoT regressed)
-
-> Jerry read a 200-page book in 10 hours. At that rate, how long will it take him to read a 320-page book?
-> A. 16 hours  B. 18 hours  C. 24 hours  D. 32 hours
-
-- **baseline_gen** → A ✓ (default-letter)
-- **cot_5** → **D** ✗: *"First find the average number of pages he reads per hour: 10 hours ÷ 10 pages/hour = 1 page/hour..."*
-
-A unit-confusion error: the model divides "10 hours" by "10 pages/hour" instead of "200 pages" by "10 hours." This is the kind of error a model with shallow numeric reasoning makes when CoT gives it room to make one. baseline_gen, lacking that room, defaulted to "A" as its first letter and was correct by accident.
-
-**Synthesis of "CoT hurt" cases**: in 12 of 18 regression cases, baseline_gen produced *only the letter* (e.g., " A") with no reasoning — essentially a default guess that happened to be right. CoT replaced the lucky guess with confident-but-flawed reasoning. This suggests the +18.8 pp lift is conservative; on a stronger base model, the regression rate would shrink and the headline number would rise further.
-
-## Cost / Latency Tradeoff
-
-Approximate per-question wall-clock latency (Colab T4 + ngrok tunnel):
-
-| Condition     | Tokens generated | Latency / question |
-|---------------|------------------|--------------------|
-| baseline_gen  | ~5               | ~0.7s              |
-| baseline_ll   | 0 (logprobs only)| ~1.5s (4 calls)    |
-| cot_0         | ~150             | ~3.5s              |
-| cot_5         | ~180             | ~3.8s              |
-
-cot_5 is ~5× slower than baseline_gen and ~2.5× slower than baseline_ll, in exchange for +18.8 pp accuracy. For batch evaluation, an excellent tradeoff. Production latency-sensitive use would need shorter exemplars, output truncation, or distillation.
-
-The full Part E sweep (4 conditions × 378 questions ≈ 1900 requests) cost ~$0.10 of Colab T4 time and finished in ~25 minutes wall-clock under a 90 req/min rate limit imposed to stay under ngrok's free-tier ceiling.
-
-## Limitations
-
-1. **Single subject.** MMLU has 57 subjects; generalization beyond elementary_mathematics not verified. We deliberately picked the weakest baseline (math) where CoT has the most headroom.
-2. **Single seed.** With deterministic decoding (temp=0, seed=42), no within-seed variance — but exemplar choice could interact with seed in subtle ways. Multi-seed sweep not run due to time and rate-limit constraints.
-3. **Hand-crafted exemplars.** Semantic-similarity exemplar retrieval (BM25 or embedding KNN over a pool) was not attempted; likely additional headroom of +2–5 pp.
-4. **No self-consistency.** Sampling k=5 reasoning chains and majority-voting typically adds another 2–4 pp on math tasks but was excluded because it conflicts with the deterministic mode requirement (Part D).
-5. **Tunneled inference.** All requests go through ngrok HTTPS; absolute latencies do not reflect bare-metal vLLM.
-
-## Configuration
-
-```yaml
-model:        Qwen/Qwen2.5-0.5B-Instruct
-vllm_max_len: 4096
-temperature:  0.0
-top_p:        1.0
-top_k:        -1
-seed:         42
-max_tokens:   200  # cot_5, cot_0
-              5    # baseline_gen
-stop:         ["\n\n", "Question:"]
-n_questions:  378
-dataset:      hails/mmlu_no_train, elementary_mathematics, test split
-rate_limit:   90 req/min (client-side)
-bootstrap:    paired, 5000 resamples, two-sided
+for flags, (n, before, after) in sorted(groups.items(), reverse=True):
+    print(flags, n, before, after, after - before)
 ```
 
-## Reproducibility
+To regenerate the statistical summary in a temporary directory, follow the [offline instructions](../README.md#reproduce-the-analysis). The analyzer regenerates a compact example file. The committed examples also include question text and choices.
 
-```bash
-bash improve/eval.sh        # runs prepare_data + 4 conditions + analyze
-python improve/analyze.py   # prints summary, writes summary.json + examples.json
-```
+## Limits and next experiment
 
-All seeds pinned. Generation is deterministic (verified in Part D — three sequential identical-prompt calls produced byte-identical output). Each condition's results live in `improve/results_{condition}.json`.
+One model, one seed, one subject and one set of examples limit the scope of the result. The experiment compares complete inference strategies. It does not measure reasoning in isolation. The runner also catches request errors, so aggregate scores alone cannot distinguish every transport failure from a model failure.
+
+A useful follow-up would hold the token budget, examples and final-answer format constant while varying whether the examples show intermediate reasoning. A separate audit of numeric answers marked `X` would estimate how often the letter-only scorer rejects a correct calculation. Neither experiment is included in the reported results.

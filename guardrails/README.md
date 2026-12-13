@@ -1,72 +1,40 @@
-# Part D — Determinism & Validation
+# Repeatability and answer validation
 
-## Deterministic Mode
+[EvalForge](../README.md) checks two different failure modes. The first check asks whether a live endpoint returns identical text on repeated calls. The second asks whether a saved response contains the expected answer in a usable format.
 
-`generate_deterministic()` in `serve/client.py` calls vLLM's
-`/v1/completions` endpoint with the following parameters fixed:
+## Same responses, different scores
 
-| Parameter     | Value  | Purpose                                         |
-|---------------|--------|-------------------------------------------------|
-| `temperature` | `0`    | Greedy decoding — always pick highest-prob token |
-| `top_p`       | `1`    | No nucleus sampling truncation                  |
-| `top_k`       | `-1`   | No top-k truncation (vLLM default for greedy)   |
-| `seed`        | `42`   | RNG seed for any stochastic server-side state   |
+The custom benchmark includes 15 short questions. Every saved response in the [original run](../eval_runner/results/mercor_custom_20260426_232648.json) matches its counterpart in the [rescored run](../eval_runner/results/mercor_custom_20260426_233739_rescored.json) byte for byte. The recorded score changed from **0/15 to 12/15 (80%)**.
 
-The function bypasses the eval cache intentionally so each call goes
-to the server fresh, allowing callers to measure server-side determinism
-rather than local cache hits.
+For example, the reference for `arith_001` is `12`. The model wrote “The answer to 7 + 5 is 12.” The original record marked it incorrect. The [rescorer](../eval_runner/rescore_custom.py) accepts 12 as a whole number inside the sentence.
 
-## Test Result
+The [custom task](../eval_runner/custom_task.py) normalizes case, whitespace and trailing punctuation, then checks text inclusion or whole-word digit matching. This allows a full sentence to earn credit. It can also accept a sentence that mentions and rejects the reference. Review ambiguous matches individually.
 
-Run `python guardrails/validate.py` after `make install`. Expected output:
+### Validation of the latest saved run
 
+[validate.py](validate.py) selects the last matching `mercor_custom_*.json` filename in lexical order under `eval_runner/results/`. For the [committed run](../eval_runner/results/mercor_custom_20260426_233810.json) it accepts 12 rows and flags three.
+
+| Question ID | Reference | What the response claims |
+|---|---|---|
+| `geo_005` | Australia | Antarctica is the smallest continent. |
+| `sci_002` | 8 | Earth is the only planet. |
+| `sci_004` | Nitrogen | Carbon dioxide accounts for about 78% of the atmosphere. |
+
+The validator rejects blank responses, disallowed control characters and strings of 1,000 or more characters. It looks for digit-only references as whole words and alphabetic references as case-insensitive substrings. Other reference formats receive only the structural checks. The validator uses the known reference, so it cannot independently verify factual claims.
+
+## Repeatability at the endpoint
+
+The [client](../serve/client.py) bypasses the SQLite evaluation cache for `generate_deterministic()`. The recorded test sent `"Once upon a time, "` three times sequentially with a 50-token limit, temperature 0, top-p 1, top-k −1 and seed 42. All **3/3** returned strings matched exactly.
+
+This tests one prompt on a single live setup. Concurrent scheduling, a restarted GPU host or a different software stack may yield different outputs. The check does not exercise those conditions.
+
+## Run the checks
+
+Configure the [live endpoint](../README.md#reproduce-the-analysis) and run from the repository root.
+
+```bash
+make eval-custom
+make validate
 ```
-=== Determinism Test ===
-Prompt: 'Once upon a time, '  max_tokens=50  seed=42
 
-Run 1: ' there was a little girl named Lily...'
-Run 2: ' there was a little girl named Lily...'
-Run 3: ' there was a little girl named Lily...'
-
-PASS: all 3 outputs are byte-identical
-
-=== Schema Validation: mercor_custom_20260426_233810.json ===
-15 items checked: 12 valid, 3 invalid
-
-  geo_005      INVALID: expected 'Australia' (alphabetic) not found as case-insensitive substring
-  sci_002      INVALID: expected digit '8' not found as whole word (\b8\b) in generated
-  sci_004      INVALID: expected 'Nitrogen' (alphabetic) not found as case-insensitive substring
-```
-
-The three schema-invalid items are the same three factually wrong model
-answers — the schema validator independently detects them.
-
-## Where Determinism Breaks Down
-
-**Batch-size sensitivity.** vLLM is not bit-exact deterministic across
-different batch sizes. Floating-point reduction order in attention and MLP
-layers changes when multiple requests are packed into a single forward pass.
-This can flip the argmax token at low-confidence positions. The vLLM project
-documents this behavior explicitly in its FAQ.
-
-**Concurrent requests.** Identical prompts sent concurrently may land in
-different batch configurations on the server, so even at `temperature=0` they
-can produce different outputs compared to sequential runs. This is why the
-determinism test uses three *sequential* calls, not concurrent ones.
-
-**Server restart / pod change.** A new Colab session loading the same weights
-should reproduce the same outputs. However, cuDNN and cuBLAS select kernel
-algorithms at CUDA context initialization, and algorithm selection can
-occasionally differ between sessions. In practice this is rarely observable
-but is possible in principle.
-
-**Network retries.** If a request times out and is retried, it may land in a
-different batch slot on the server, producing a (rarely) different output even
-at `temperature=0`.
-
-## What Was Tested
-
-Three sequential calls to `generate_deterministic("Once upon a time, ",
-max_tokens=50, seed=42)` were verified byte-identical. Sequential execution
-eliminates batch-size variation, isolating the effect of the fixed decoding
-parameters and seed.
+The custom evaluation can reuse cached responses. The repeatability check always makes fresh requests. Inspect the printed invalid rows even if the process succeeds. The script exits with status 1 on a repeatability mismatch, while reference mismatches alone do not change the exit status.
